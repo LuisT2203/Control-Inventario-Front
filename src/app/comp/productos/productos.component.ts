@@ -5,6 +5,7 @@ import { Subscription } from 'rxjs';
 import { MensajeResponse } from '../../model/mensaje-response';
 import { Kardex, Movimiento, ReciboCompra, ReciboVenta } from '../../model/movimiento';
 import { Producto } from '../../model/producto';
+import { ResumenProductos } from '../../model/resumen-productos';
 import { LocalService } from '../../service/local.service';
 import { FechaCortaPipe } from '../../pipes/fecha-corta.pipe';
 import { MovimientoService } from '../../service/movimiento.service';
@@ -33,10 +34,12 @@ export class ProductosComponent implements OnInit, OnDestroy {
   conteos: { tipo: string; fichas: number; unidades: number; sinStock: number }[] = [];
   soloSinStock = false;
   soloSinPrecio = false;
-  vista: 'precios' | 'costos' = 'precios';
-  todo: Producto[] = [];
-  limite = 30;
+  vista: 'precios' | 'costos' | 'tarjetas' = 'precios';
+  pagina = 0;
+  tamano = 30;
   totalCoinciden = 0;
+  resumen: ResumenProductos | null = null;
+  resumenCargando = false;
   error = '';
   aviso = '';
   mostrandoFormulario = false;
@@ -67,6 +70,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.esAdmin = this.authService.esAdmin();
+    this.vista = this.vistaInicial();
     this.rutaSub = this.route.paramMap.subscribe((params: ParamMap) => {
       const nuevo = Number(params.get('idLocal'));
       if (nuevo !== this.idLocal) {
@@ -80,6 +84,7 @@ export class ProductosComponent implements OnInit, OnDestroy {
         this.resetearImport();
       }
       this.idLocal = nuevo;
+      this.pagina = 0;
       this.cargarContexto();
       this.cargar();
     });
@@ -112,56 +117,71 @@ export class ProductosComponent implements OnInit, OnDestroy {
 
   cargar(): void {
     this.error = '';
-    this.productosService.buscar(this.idLocal, this.texto.trim(), this.categoria, this.soloSinStock, 0, 200, this.soloSinPrecio).subscribe({
+    this.resumenCargando = true;
+    this.productosService.buscar(this.idLocal, this.texto.trim(), this.categoria, this.soloSinStock, this.pagina, this.tamano, this.soloSinPrecio).subscribe({
       next: (resp: MensajeResponse) => {
         const r = resp.object as { items: Producto[]; total: number };
         this.productos = r.items ?? [];
         this.totalCoinciden = r.total ?? 0;
-        this.limite = 30;
+        if (!this.productos.length && this.pagina > 0) {
+          this.pagina = this.pagina - 1;
+          this.cargar();
+        }
       },
       error: (e) => {
         this.error = this.mensajeError(e);
       }
     });
+    this.productosService.resumen(this.idLocal, this.texto.trim(), this.categoria, this.soloSinStock, this.soloSinPrecio).subscribe({
+      next: (resp: MensajeResponse) => {
+        this.resumen = (resp.object as ResumenProductos) ?? null;
+        this.resumenCargando = false;
+      },
+      error: () => {
+        this.resumen = null;
+        this.resumenCargando = false;
+      }
+    });
+  }
+
+  get totalPaginas(): number {
+    return Math.max(1, Math.ceil(this.totalCoinciden / this.tamano));
+  }
+
+  get hayPaginaAnterior(): boolean {
+    return this.pagina > 0;
+  }
+
+  get hayPaginaSiguiente(): boolean {
+    return this.pagina + 1 < this.totalPaginas;
+  }
+
+  cambiarPagina(delta: number): void {
+    const destino = this.pagina + delta;
+    if (destino < 0 || destino >= this.totalPaginas) {
+      return;
+    }
+    this.pagina = destino;
+    this.cargar();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   alBuscar(): void {
+    this.pagina = 0;
     this.cargar();
   }
 
-  cambiarVista(v: 'precios' | 'costos'): void {
+  cambiarVista(v: 'precios' | 'costos' | 'tarjetas'): void {
     this.vista = v;
-    if (v === 'costos') {
-      this.cargarTodo();
-    }
+    localStorage.setItem('productos-vista', v);
   }
 
-  cargarTodo(): void {
-    this.todo = [];
-    const tamano = 50;
-    const pedir = (pagina: number) => {
-      this.productosService.buscar(this.idLocal, this.texto.trim(), this.categoria, this.soloSinStock, pagina, tamano, this.soloSinPrecio).subscribe({
-        next: (resp: MensajeResponse) => {
-          const r = resp.object as { items: Producto[]; total: number };
-          this.todo = this.todo.concat(r.items ?? []);
-          if (this.todo.length < (r.total ?? 0)) {
-            pedir(pagina + 1);
-          }
-        },
-        error: (e) => {
-          this.error = this.mensajeError(e);
-        }
-      });
-    };
-    pedir(0);
-  }
-
-  get baseCostos(): Producto[] {
-    const t = this.todo.length ? this.todo : this.productos;
-    if (this.soloSinPrecio) {
-      return t.filter(p => p.precioVenta == null);
+  private vistaInicial(): 'precios' | 'costos' | 'tarjetas' {
+    const guardada = localStorage.getItem('productos-vista');
+    if (guardada === 'precios' || guardada === 'costos' || guardada === 'tarjetas') {
+      return guardada;
     }
-    return t;
+    return window.innerWidth <= 760 ? 'tarjetas' : 'precios';
   }
 
   costoTotal(p: Producto): number | null {
@@ -193,32 +213,28 @@ export class ProductosComponent implements OnInit, OnDestroy {
     return Math.round(g / p.costoReferencia * 100);
   }
 
-  get sumaCostoTotal(): number {
-    return this.baseCostos.reduce((a, p) => a + (this.costoTotal(p) ?? 0), 0);
-  }
-
-  get sumaValorStock(): number {
-    return this.baseCostos.reduce((a, p) => a + (this.valorStock(p) ?? 0), 0);
-  }
-
-  get sumaGanancia(): number {
-    return this.baseCostos.reduce((a, p) => a + (this.ganancia(p) ?? 0), 0);
+  margenStock(p: Producto): number | null {
+    if (p.stock == null || p.precioVenta == null || p.costoReferencia == null) {
+      return null;
+    }
+    return (p.precioVenta - p.costoReferencia) * Number(p.stock);
   }
 
   get fueraCosto(): number {
-    return this.baseCostos.filter(p => p.stock == null || p.costoReferencia == null).length;
+    return this.resumen?.sinCosto ?? 0;
   }
 
   get fueraPrecio(): number {
-    return this.baseCostos.filter(p => p.stock == null || p.precioVenta == null).length;
+    return this.resumen?.sinPrecio ?? 0;
   }
 
   get fueraGanancia(): number {
-    return this.baseCostos.filter(p => this.ganancia(p) == null).length;
+    return this.resumen?.sinGanancia ?? 0;
   }
 
   elegirCategoria(c: string): void {
     this.categoria = c;
+    this.pagina = 0;
     this.cargar();
   }
 
@@ -230,19 +246,14 @@ export class ProductosComponent implements OnInit, OnDestroy {
 
   alternarSinStock(): void {
     this.soloSinStock = !this.soloSinStock;
+    this.pagina = 0;
     this.cargar();
   }
 
   alternarSinPrecio(): void {
     this.soloSinPrecio = !this.soloSinPrecio;
+    this.pagina = 0;
     this.cargar();
-    if (this.vista === 'costos') {
-      this.cargarTodo();
-    }
-  }
-
-  get visibles(): Producto[] {
-    return this.productos.slice(0, this.limite);
   }
 
   abrirFicha(p: Producto): void {

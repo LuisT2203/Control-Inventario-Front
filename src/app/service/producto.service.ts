@@ -33,6 +33,16 @@ export class ProductoService {
     return this.http.get<MensajeResponse>(`${this.baseURL}/buscarProductos`, { params });
   }
 
+  resumen(localId: number, texto = '', categoria = '', bajoStock = false, sinPrecio = false): Observable<MensajeResponse> {
+    const params = new HttpParams()
+      .set('localId', localId)
+      .set('texto', texto)
+      .set('categoria', categoria)
+      .set('bajoStock', bajoStock)
+      .set('sinPrecio', sinPrecio);
+    return this.http.get<MensajeResponse>(`${this.baseURL}/resumenProductos`, { params });
+  }
+
   categorias(localId: number): Observable<MensajeResponse> {
     const params = new HttpParams().set('localId', localId);
     return this.http.get<MensajeResponse>(`${this.baseURL}/listarCategorias`, { params });

@@ -34,6 +34,7 @@
         <div class="seg2" role="group" aria-label="Vista">
           <button [class.on]="vista === 'precios'" (click)="cambiarVista('precios')">Precios</button>
           <button [class.on]="vista === 'costos'" (click)="cambiarVista('costos')">Costos y ganancias</button>
+          <button [class.on]="vista === 'tarjetas'" (click)="cambiarVista('tarjetas')">Tarjetas</button>
         </div>
         <button class="sw" role="switch" [attr.aria-checked]="soloSinStock" (click)="alternarSinStock()"><i></i>Solo sin stock</button>
         <button class="sw" role="switch" [attr.aria-checked]="soloSinPrecio" (click)="alternarSinPrecio()"><i></i>Solo sin precio</button>
@@ -185,12 +186,18 @@
     </div>
   }
 
+  <div class="tarjeta resumen" [class.cargando]="resumenCargando">
+    <div><small>Costo total</small><b>{{ resumen ? (resumen.costoTotal | soles) : '—' }}</b></div>
+    <div><small>Valor en stock</small><b>{{ resumen ? (resumen.valorStock | soles) : '—' }}</b></div>
+    <div><small>Ganancia potencial</small><b>{{ resumen ? (resumen.ganancia | soles) : '—' }}</b></div>
+  </div>
+
   @if (vista === 'precios') {
     <div class="tarjeta tabla">
       <table>
         <thead><tr><th>Código</th><th>Producto</th><th class="der">Stock</th><th class="der">Precio</th></tr></thead>
         <tbody>
-          @for (p of visibles; track p.idProducto) {
+          @for (p of productos; track p.idProducto) {
             <tr (click)="abrirFicha(p)">
               <td class="nw"><b>{{ p.codigo }}</b></td>
               <td>{{ p.nombre }} {{ p.talla ?? p.detalle ?? '' }}</td>
@@ -200,41 +207,69 @@
           }
         </tbody>
       </table>
-      @if (!visibles.length) {
+      @if (!productos.length) {
         <p class="mute">No hay productos con ese filtro.</p>
       }
     </div>
-    @if (totalCoinciden > limite) {
-      <button class="ver-mas" (click)="limite = limite + 30">Ver más ({{ totalCoinciden - limite }})</button>
+  } @else if (vista === 'tarjetas') {
+    <div class="rejilla">
+      @for (p of productos; track p.idProducto) {
+        <button class="cta" (click)="abrirFicha(p)">
+          <span class="cta-cab">
+            <b>{{ p.codigo }}</b>
+            <span class="cta-nom">{{ p.nombre }} {{ p.talla ?? p.detalle ?? '' }}</span>
+          </span>
+          <span class="cta-linea"><span>Stock</span><b class="{{ (p.stock ?? 0) <= 0 ? 'mal' : '' }}">{{ p.stock }}</b></span>
+          <span class="cta-linea"><span>Costo</span><b>{{ p.costoReferencia | soles }}</b></span>
+          <span class="cta-linea"><span>Precio</span><b>{{ p.precioVenta | soles }}</b></span>
+          <span class="cta-par">
+            <span><small>Costo total</small><b>{{ costoTotal(p) | soles }}</b></span>
+            <span><small>Valor en stock</small><b>{{ valorStock(p) | soles }}</b></span>
+          </span>
+          <span class="cta-linea"><span>Ganancia</span><b class="{{ (ganancia(p) ?? 0) < 0 ? 'mal' : '' }}">{{ margenStock(p) | soles }}@if (pctCosto(p) != null) { · {{ pctCosto(p) }}% }</b></span>
+        </button>
+      }
+    </div>
+    @if (!productos.length) {
+      <p class="mute">No hay productos con ese filtro.</p>
     }
+    <p class="mute">No incluidos: {{ fueraCosto }} sin costo, {{ fueraPrecio }} sin precio, {{ fueraGanancia }} sin ganancia.</p>
   } @else {
     <div class="tarjeta tabla desplaza">
       <table class="costos">
         <thead><tr><th class="fija">Código</th><th>Producto</th><th>Stock</th><th>Costo</th><th>Precio</th><th>Costo total</th><th>Valor en stock</th><th>Ganancia</th><th>% s/ costo</th></tr></thead>
         <tbody>
-          @for (p of baseCostos; track p.idProducto) {
+          @for (p of productos; track p.idProducto) {
             <tr (click)="abrirFicha(p)">
               <td class="fija nw"><b>{{ p.codigo }}</b></td>
-              <td>{{ p.nombre }} {{ p.talla ?? p.detalle ?? '' }}</td>
+              <td class="prod">{{ p.nombre }} {{ p.talla ?? p.detalle ?? '' }}</td>
               <td>{{ p.stock }}</td>
               <td class="nw">{{ p.costoReferencia | soles }}</td>
               <td class="nw">{{ p.precioVenta | soles }}</td>
               <td class="nw">{{ costoTotal(p) | soles }}</td>
               <td class="nw">{{ valorStock(p) | soles }}</td>
-              <td class="nw {{ (ganancia(p) ?? 0) < 0 ? 'mal' : '' }}">{{ ganancia(p) | soles }}</td>
+              <td class="nw {{ (ganancia(p) ?? 0) < 0 ? 'mal' : '' }}">{{ margenStock(p) | soles }}</td>
               <td class="nw">{{ pctCosto(p) != null ? pctCosto(p) + '%' : '—' }}</td>
             </tr>
           }
         </tbody>
-        <tfoot><tr><td class="fija"><b>Total</b></td><td></td><td></td><td></td><td></td>
-        <td class="nw"><b>{{ sumaCostoTotal | soles }}</b></td><td class="nw"><b>{{ sumaValorStock | soles }}</b></td>
-        <td class="nw"><b>{{ sumaGanancia | soles }}</b></td><td></td></tr></tfoot>
       </table>
-      @if (!baseCostos.length) {
+      @if (!productos.length) {
         <p class="mute">No hay productos con ese filtro.</p>
       }
     </div>
     <p class="mute">No incluidos: {{ fueraCosto }} sin costo, {{ fueraPrecio }} sin precio, {{ fueraGanancia }} sin ganancia.</p>
+  }
+
+  @if (totalPaginas > 1) {
+    <div class="paginador">
+      <button class="grande" [disabled]="!hayPaginaAnterior" (click)="cambiarPagina(-1)">‹ Anterior</button>
+      <span class="pagina">
+        Página <b>{{ pagina + 1 }}</b> de <b>{{ totalPaginas }}</b>
+        <small>{{ totalCoinciden }} fichas</small>
+      </span>
+      <button class="grande" [disabled]="!hayPaginaSiguiente" (click)="cambiarPagina(1)">Siguiente ›</button>
+    </div>
   }
     </section>
   </div>
