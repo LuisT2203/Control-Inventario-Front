@@ -3,6 +3,12 @@
   <div class="tarjeta">
     <div class="marca">Inicio de Sesion</div>
     <h1>Bienvenida</h1>
+    @if (demo) {
+      <div class="demo">
+        <strong>Entorno de demostración</strong>
+        <span>Se reinicia cada noche. Entrá con <b>rosita</b> y la clave <b>rosita123</b>.</span>
+      </div>
+    }
     <p class="ayuda">Escribe tu usuario y clave para abrir las tiendas.</p>
     <label>Usuario
       <input [(ngModel)]="usuario" name="usuario" autocomplete="username" placeholder="Escribe tu usuario">
