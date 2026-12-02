@@ -3,6 +3,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } fro
 import { filter } from 'rxjs';
 import { EmblemaComponent } from './comp/emblema/emblema.component';
 import { ToastComponent } from './comp/toast/toast.component';
+import { environment } from '../environments/environment';
 import { Local } from './model/local';
 import { MensajeResponse } from './model/mensaje-response';
 import { AuthService } from './service/auth.service';
@@ -47,6 +48,11 @@ export class AppComponent implements OnInit {
 
   get dentro(): boolean {
     return this.auth.isLoggedIn();
+  }
+
+  /** En la demo los usuarios son fijos: sin pantalla de administración. */
+  get verUsuarios(): boolean {
+    return this.auth.esAdmin() && !environment.DEMO;
   }
 
   get tiendaActual(): Local | undefined {

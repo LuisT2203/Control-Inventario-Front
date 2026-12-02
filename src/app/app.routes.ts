@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { adminGuard } from './admin.guard';
 import { authGuard } from './auth.guard';
+import { demoGuard } from './demo.guard';
 import { CambiosComponent } from './comp/cambios/cambios.component';
 import { CompraComponent } from './comp/compra/compra.component';
 import { InicioComponent } from './comp/inicio/inicio.component';
@@ -23,6 +24,6 @@ export const routes: Routes = [
   { path: 'kardex-local/:idLocal', component: KardexLocalComponent, canActivate: [authGuard] },
   { path: 'productos/:idLocal', component: ProductosComponent, canActivate: [authGuard] },
   { path: 'kardex/:idProducto', component: KardexComponent, canActivate: [authGuard] },
-  { path: 'usuarios', component: UsuariosComponent, canActivate: [authGuard, adminGuard] },
+  { path: 'usuarios', component: UsuariosComponent, canActivate: [authGuard, adminGuard, demoGuard] },
   { path: '**', redirectTo: '/locales' }
 ];
